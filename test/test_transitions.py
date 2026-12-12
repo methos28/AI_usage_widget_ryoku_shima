@@ -13,7 +13,7 @@ WIDGET = Path(os.environ.get('AI_USAGE_TEST_WIDGET', ROOT/'ai-usage'))
 
 @unittest.skipUnless(shutil.which('qs'), 'Quickshell required')
 class TransitionTest(unittest.TestCase):
-    def run_qml(self, content, duration=1500, cache_data=None, stat_delay=0):
+    def run_qml(self, content, duration=1500, cache_data=None, stat_delay=0, keyboard=False):
         with tempfile.TemporaryDirectory(prefix='usage-transitions-') as directory:
             work = Path(directory)
             imports = work/'imports'
@@ -36,7 +36,13 @@ QtObject {
  property color muted:"#8899aa"
  property color text:"#eeeeee"
  property color warning:"#ddaa22"
- property color danger:"#dd5544"
+  property color danger:"#dd5544"
+  property color subtext:"#8899aa"
+  property color borderStrong:"#8899aa"
+  property color fillHover:"#222222"
+  property real radiusTile:6
+  property real radiusSmall:3
+  property real typeLabel:12
  property string fontNumbers:"monospace"
  function duration(ms) { return ms }
  function weight(value) { return value }
@@ -50,15 +56,18 @@ QtObject {
                 'qmldir': 'module inir.modules.common.functions\nsingleton ColorUtils 1.0 ColorUtils.qml\n',
                 'ColorUtils.qml': 'pragma Singleton\nimport QtQuick\nQtObject { function applyAlpha(c,a) { return c } }'})
             module('inir.modules.common.widgets', {
-                'qmldir': 'module inir.modules.common.widgets\nStyledToolTip 1.0 StyledToolTip.qml\n',
-                'StyledToolTip.qml': 'import QtQuick\nItem { property bool extraVisibleCondition:false;property string text:"" }'})
+                'qmldir': 'module inir.modules.common.widgets\nStyledToolTip 1.0 StyledToolTip.qml\nMaterialSymbol 1.0 MaterialSymbol.qml\n',
+                'StyledToolTip.qml': 'import QtQuick\nItem { property bool extraVisibleCondition:false;property string text:"" }',
+                'MaterialSymbol.qml': 'import QtQuick\nText {property real iconSize:12}'})
             module('inir.modules.iris.components', {
-                'qmldir': 'module inir.modules.iris.components\nIrisText 1.0 IrisText.qml\n',
-                'IrisText.qml': 'import QtQuick\nText { enum Role { Body, Meta, Eyebrow, Title, Display, Metric }\n property int role:0 }'})
+                'qmldir': 'module inir.modules.iris.components\nIrisText 1.0 IrisText.qml\nIrisSurface 1.0 IrisSurface.qml\n',
+                'IrisText.qml': 'import QtQuick\nText { enum Role { Body, Meta, Eyebrow, Title, Display, Metric }\n property int role:0 }',
+                'IrisSurface.qml': 'import QtQuick\nRectangle {property bool raised; property bool outlined}'})
             bundle = work/'components'
             bundle.mkdir()
             for name in ('AiUsageAnimatedValue.qml', 'AiUsageLimitsCard.qml',
-                         'AiUsageWindowRow.qml', 'AiUsageSpendBody.qml'):
+                         'AiUsageWindowRow.qml', 'AiUsageSpendBody.qml', 'AgentAvailability.qml',
+                         'AiUsageMenu.qml', 'AiUsageFoldHeader.qml'):
                 shutil.copy2(WIDGET/'components'/name, bundle/name)
             (bundle/'AiUsageGlassCard.qml').write_text(
                 'import QtQuick\nItem { required property var page; property real radius:0 }')
@@ -72,7 +81,7 @@ QtObject {
                 cache = work/'.cache/ai-usage'
                 cache.mkdir(parents=True)
                 for tool, data in cache_data.items():
-                    (cache/(tool+'-usage.json')).write_text(json.dumps(data))
+                    (cache/(tool+'-usage.json')).write_text(data if isinstance(data, str) else json.dumps(data))
             tools = work/'tools'
             tools.mkdir()
             if stat_delay:
@@ -85,7 +94,7 @@ QtObject {
 import QtQuick.Window
 import Quickshell
 import Quickshell.Io
-import "components"
+''' + ('import QtTest as QuickTest\n' if keyboard else '') + '''import "components"
 ShellRoot {
  id: probe
  property string failure:""
@@ -98,7 +107,8 @@ ShellRoot {
 ''')
             env = dict(os.environ, HOME=str(work), XDG_RUNTIME_DIR=str(work/'runtime'),
                        XDG_CONFIG_HOME=str(work/'config'), XDG_STATE_HOME=str(work/'state'),
-                       QML_IMPORT_PATH=str(imports), QT_QPA_PLATFORM='offscreen',
+                       QML_IMPORT_PATH=str(imports), QML2_IMPORT_PATH=str(imports),
+                       QT_QPA_PLATFORM='offscreen',
                        PATH=str(tools)+os.pathsep+os.environ.get('PATH',''),
                        QT_QUICK_BACKEND='software', QS_DISABLE_CRASH_HANDLER='1')
             result = subprocess.run(['qs', '-p', str(shell)], env=env,
@@ -109,6 +119,50 @@ ShellRoot {
             self.assertNotIn('TRANSITION-FAIL', output)
             self.assertNotIn('ReferenceError', output)
             self.assertNotIn('TypeError', output)
+
+    def test_agent_probe_rejects_broken_json_and_codex_quota_is_last_known(self):
+        self.run_qml('''
+     AgentAvailability { id: agents }
+     UsageModel { id: usage; tool: "codex" }
+     Timer { interval: 450; running: true; onTriggered: {
+         probe.check(agents.ready && agents.codex && !agents.opencode, "broken JSON was selectable")
+         probe.check(usage.windows.length === 1 && usage.quotaLastKnown, "stale quota was unmarked")
+     } }
+''', cache_data={'opencode': '{broken', 'codex': {'_source': 'stale', '_plan': 'plus',
+               '_windows': [{'minutes': 300, 'utilization': .98}]}})
+
+    def test_menu_and_fold_can_be_operated_with_keyboard(self):
+        self.run_qml('''
+     property string selected: ""
+     Window {
+         width: 240; height: 180; visible: true
+         QuickTest.TestEvent { id: keys }
+         AiUsageFoldHeader {
+             id: header; title: "Trend"
+             onToggled: expanded = !expanded
+         }
+         AiUsageMenu {
+             id: menu; y: 30
+             returnFocus: header
+             options: [{value: "a", label: "A"}, {value: "b", label: "B"}]
+             currentValue: "a"
+             onPicked: value => probe.selected = value
+         }
+     }
+     Timer { interval: 250; running: true; onTriggered: {
+         header.forceActiveFocus()
+         keys.keyClick(Qt.Key_Return, Qt.NoModifier, -1)
+         probe.check(header.expanded, "fold ignored Return")
+         menu.open = true
+         probe.check(menu.activeFocus, "menu did not take focus")
+         keys.keyClick(Qt.Key_Down, Qt.NoModifier, -1)
+         keys.keyClick(Qt.Key_Return, Qt.NoModifier, -1)
+         probe.check(probe.selected === "b" && header.activeFocus, "pick did not return focus")
+         menu.open = true
+         keys.keyClick(Qt.Key_Escape, Qt.NoModifier, -1)
+         probe.check(!menu.open && header.activeFocus, "Escape did not return focus")
+     } }
+''', keyboard=True)
 
     def test_switch_to_unavailable_agent_never_reveals_a_hidden_budget(self):
         self.run_qml('''

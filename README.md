@@ -62,9 +62,9 @@ You need:
 
 - **Ryoku Linux** with the Shima (iris) bar. Hover the clock pill at the top
   centre: it must expand into a panel with page buttons.
-- **OpenCode or Codex** installed and used at least once. OpenCode normally
-  stores usage at `~/.local/share/opencode/opencode.db`; Codex records local
-  session rollouts. Codex plan-limit bars need an existing ChatGPT login.
+- **OpenCode, Codex, or Claude Code** used at least once. The widget reads
+  OpenCode's local database, Codex rollouts, or Claude Code transcripts.
+  Account-limit bars require a supported subscription login and a quota reading.
 - **Python 3.10 or newer** (`python3 --version`). The collector uses only the
   standard library, so there is nothing to pip install.
 - **Bash and `flock`** for the bundled launcher (`command -v bash flock`).
@@ -94,42 +94,41 @@ git clone https://github.com/methos28/AI_usage_widget_ryoku_shima.git \
 ✅ **Check:** `ls ~/Downloads/opencode-ryoku-shima` shows `ai-usage`,
 `collector`, `README.md`, `LICENSE`.
 
-### 2. Copy the widget (1 minute)
-
-The folder **must** be named `ai-usage`; the shell uses that name as the module
-id.
+### 2. Install the widget (1 minute)
 
 ```bash
-mkdir -p ~/.config/inir/widgets
-cp -r ~/Downloads/opencode-ryoku-shima/ai-usage ~/.config/inir/widgets/
+cd ~/Downloads/opencode-ryoku-shima
+./install.sh
 ```
 
-✅ **Check:** `ls ~/.config/inir/widgets/ai-usage/widget.json` prints the path.
+✅ **Check:** The installer reports the widget's path under
+`${XDG_CONFIG_HOME:-$HOME/.config}/inir/widgets/ai-usage`.
 
 This folder is yours. `ryoku update` does not touch it, so the module survives
 updates.
 
 ### 3. Check the bundled collectors (30 seconds)
 
-Both executable collectors ship inside the widget folder:
+All three collectors ship inside the widget folder:
 
 ```text
-ai-usage/bin/collect-usage     launcher for both supported tools
+ai-usage/bin/collect-usage     launcher for all three supported agents
 ai-usage/bin/opencode-usage    OpenCode history and recorded costs
-ai-usage/bin/codex-usage       Codex history, plan limits and spending estimates
+ai-usage/bin/codex-usage       Codex history, plan limits and API Value
+ai-usage/bin/claude-usage      Claude Code history, plan limits and API Value
 ```
 
 The widget resolves these paths relative to its own QML, including custom
 folders with spaces. It collects whenever the page opens and every 15 seconds
 while the dashboard or tile is visible. Its singleton worker stops polling and
-retrying when no card is visible.
+retrying and cancels in-flight collection when no card is visible.
 The launcher checks for each CLI or its local data before collecting it.
 The widget does not require the optional `ryoku-rashin` package or its timer.
 
 To run a collection manually:
 
 ```bash
-~/.config/inir/widgets/ai-usage/bin/collect-usage
+"${XDG_CONFIG_HOME:-$HOME/.config}/inir/widgets/ai-usage/bin/collect-usage"
 ```
 
 The widget owns `~/.cache/ai-usage/`. Older system collectors still write their
@@ -141,7 +140,7 @@ Check the private cache for an agent you have used:
 python3 - <<'PY'
 import json
 from pathlib import Path
-for tool in ("opencode", "codex"):
+for tool in ("opencode", "codex", "claude"):
     path = Path.home() / ".cache" / "ai-usage" / (tool + "-usage.json")
     if path.exists():
         data = json.loads(path.read_text())
@@ -237,10 +236,10 @@ Five options, one per line in the menu:
 2. **Last 24 hours** - rolling 24 clock hours.
 3. **Last 7 days**
 4. **Last 30 days**
-5. **All time** - a fixed 45-day trend window, not lifetime history.
+5. **All time** - models use available lifetime history; the trend shows the last 45 days.
 
-The period drives Now, Trend and Models. Spending always shows this month;
-Activity always shows the last 63 days.
+The period drives Trend and Models. Now shows current and recent sessions.
+API Value shows this month. Activity shows the last 63 days.
 
 ---
 
@@ -252,7 +251,7 @@ menu in the card; the rest are for edge cases and you rarely touch them.
 
 | Key | Default | What it does |
 |---|---|---|
-| `tool` | `opencode` | Which agent to read: `opencode`, `codex` or `claude` (preview). The chip writes this key. |
+| `tool` | `opencode` | Which agent to read: `opencode`, `codex` or `claude`. The chip writes this key. |
 | `moduleWidth` | `480` | Card width in px, clamped to the page body. |
 | `topModels` | `3` | Rows in the Models card. Maximum 3. |
 | `period` | `30` | `today`, `24h`, `7`, `30` or `all`. The menu writes it. |
@@ -283,7 +282,8 @@ available agent, OpenCode first.
   renames. Missing names fall back to the first prompt or working directory.
   The two-minute quota cache follows login-file metadata and opaque environment
   changes. It does not read credential-file contents. Unknown login contexts
-  are rechecked instead of reusing an unbound account measurement.
+  are rechecked instead of reusing an unbound account measurement. Historical
+  rollouts have no login identity, so they supply local history only.
 - Estimated spending downloads the public OpenAI model catalog from
   `https://models.dev/api.json`. This request carries no API key, login token
   or local usage data. Codex's own quota request requires network access.
@@ -291,7 +291,7 @@ available agent, OpenCode first.
   limits into `~/.cache/ai-usage/claude-usage.json`; its exact pricing snapshot
   is described below.
 - Freshness: one widget-owned worker collects all agents every 15 seconds
-  while the dashboard or tile is visible. Hidden cards do not poll.
+  while the dashboard or tile is visible. It cancels the batch when all views close.
   Opening the page requests an immediate collection; overlapping requests share
   the active run. OAuth quota probes retain their separate cooldown.
 - Refresh invokes the bundled launcher by its own path for all supported
@@ -514,11 +514,3 @@ source-only and full-host checks.
 
 GPL-3.0. See `LICENSE`. The widget is built for Ryoku Shima; Shima's iNiR lineage is
 by snowarch. No iNiR code is copied into this repository.
-
-### Claude Desktop preview
-
-Claude reads local desktop transcript history without a CLI. Real
-tokens, account limits, Sonnet 5.5 API value and idle state are verified. Native
-active lifecycle fixtures pass; one fresh user-run Desktop turn remains the
-final live check. The shipped fork remains held out until acceptance. No
-authentication settings are changed. See the Claude data-source section above.

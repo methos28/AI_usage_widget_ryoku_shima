@@ -1690,3 +1690,94 @@ Published all four pending application commits and continuity payload 71383fa40b
 Validation: 235 tests pass without skips in the working tree and fresh staged export with clean HOME; the no-Quickshell simulation passes 216 checks with 19 GUI/host-specific skips and no failures. All four skill packages validate. Public index review found no forbidden account/datastore/evidence/screenshot files or non-fixture credential-pattern findings. All source compatibility symlinks resolve inside the repo. The runtime/installer are unchanged by the export. The separate Ryoku fork remains clean at f039733d7; it was not pushed or modified. No live reinstall/reload, package, authentication or boot change occurred.
 
 To continue elsewhere, clone standalone main and read AGENTS.md/HANDOFF-CODEX.md/memory/current-state.md, then the full project log. Active instructions and editor tooling are independent of the original username/clone path. Old paths/test counts/holds remain preserved as history, with current state clearly authoritative. No audit repair or preview publication hold remains pending. Account files and runtime data must come from the new user's own environment.
+
+## 2026-12-12 — Standalone codebase review
+
+Reviewed the canonical standalone tree at `f9b34f003e05b114c88833c9a8e44a511513ad6b`, verified against GitHub `main`. The review covered the 32-file runtime, its compatibility entry points, installer, tests, editor tooling, and current delivery documentation. The published Ryoku mirror at `f039733d7` still has the same 32 runtime paths; only manifest metadata and the documented OpenCode CLI/source labels differ.
+
+### Highest-priority correctness findings
+
+1. `ai-usage/bin/codex-usage:261,281,1514`: An RPC failure after a login change can display another account's previously recorded quota. The rollout fallback has no login-context binding. A fixture returned the old Plus window at 73 percent after switching the login context.
+2. `ai-usage/bin/codex-usage:246,281,383`: Rollout fallback admits expired or future measurements. The successful RPC cache also survives a window reset for the remainder of its 120-second cooldown. Invalid utilization values such as `"bad"` and `NaN` normalize to 0 and 100 percent, respectively, instead of remaining unavailable.
+3. `ai-usage/bin/claude-usage:69`, `ai-usage/bin/claude-spending.py:228`: A Claude response can gain a request ID after an initial snapshot. The fallback `(session, message)` key and identified `(request, message)` key remain separate. The fixture produced 3,000 tokens for one 1,600-token final response, and the duplicate remained priced even after the original row was removed.
+4. `ai-usage/bin/opencode-usage:335,806,947`: Moving a session aggregate residual to a newer message leaves its prior day's value in the max-merged cache. In a two-day fixture the published days summed to 12,780 uncached tokens while the all-time period and actual aggregate were 12,680. The daily-cost merge has the same behavior.
+5. `ai-usage/bin/codex-usage:1082,1123`: A native request and its nearby legacy mirror in separate active/archive files count twice if the native request lacks a cumulative thread snapshot. Pairing by request size and timestamp is only local to a file. The fixture returned 2,000 instead of 1,000 tokens.
+
+### Collection and history
+
+6. `ai-usage/bin/codex-usage:1060`: A legacy counter reset is applied independently to each token field. If the new turn exceeds one old field but resets another, reported usage is a mixture of the prior and current counter sets. A fixture with native last-request counters returned 1,400 instead of 2,100 tokens.
+7. `ai-usage/bin/codex-usage:518,919,1137`: A malformed nested rollout quota field or an incomplete retained `usageRecords` row aborts the whole refresh. These are independent input paths into the same failure to keep valid history usable.
+8. `ai-usage/bin/opencode-usage:208,321,399`: A nontext SQLite JSON value can raise `TypeError` outside the row-level guard. A supported drifted schema containing one numeric row suppressed a healthy row and prevented cache publication.
+9. `ai-usage/bin/codex-usage:1300,1333`: Missing fresh slots are copied from the prior cache without applying repair coverage or hourly retention. A repaired day kept 99,999 old tokens despite a zero-token canonical period, and two refreshes separated by 72 hours produced 96 hourly slots instead of 48.
+10. `ai-usage/bin/codex-usage:918,930`, `ai-usage/bin/opencode-usage:54`: The all-time views have implicit retention limits. For Codex, file modification time also gates whether the collector considers older events. Touching an unchanged 100-day-old rollout changed its All time count from 0 to 800 uncached tokens.
+
+### Date, pricing, and session state
+
+11. `ai-usage/bin/opencode-usage:640`, `ai-usage/bin/codex-usage:1277`: Local-hour keys are collected into slots spaced exactly 3,600 seconds apart. Around a 30-minute daylight-saving transition they can be on different minute offsets. The same Lord Howe fixture lost all 120 tokens from the Today histogram in both helpers; Claude reuses Codex's helper.
+12. `ai-usage/bin/model-pricing.py:330,351`: One successful catalog fragment advances freshness for every merged rate, including unchanged bundled and cached entries the fragment never verified. An unrelated model refresh cleared the stale flag for old bundled rates.
+13. `ai-usage/bin/model-pricing.py:165,216`: The Claude Batch derivation divides missing price cells represented as `None`. One otherwise valid text-token table with a missing cache price caused the entire official result to be discarded.
+14. `ai-usage/bin/claude-usage:97`, `ai-usage/bin/claude-spending.py:53`: A response reporting all cache writes in the one-hour bucket remains unpriced if the other bucket is omitted, even when the provided split exactly equals the total.
+15. `ai-usage/bin/codex-usage:1148`, `ai-usage/bin/opencode-usage:470`: The Now card can assert that a session is active without current evidence. Codex labels a recent rollout with no lifecycle record, and even an archived unfinished rollout, as running. OpenCode republishes a long-abandoned busy timestamp as current running state.
+
+### Widget and collection lifecycle
+
+16. `ai-usage/UsageModel.qml:243,261`, `ai-usage/AiUsageTile.qml:78`, `ai-usage/components/AiUsageLimitsCard.qml:28`: A stale Codex cache retains visible quota percentages in both surfaces without a last-known indicator. Native QML reported `fresh=false`, `hasPlan=true`, and a retained 98 percent.
+17. `ai-usage/components/AgentAvailability.qml:60,79,98`: A readable but malformed JSON file marks an agent available. The selector can remain on that empty agent while another agent has usable data. Native QML confirmed availability true and parse validity false for the same file.
+18. `ai-usage/bin/collect-usage:25`, `ai-usage/refresh/UsageRefresh.qml:43`, `ai-usage/AiUsageTile.qml:22`: A failing unrelated collector can permanently block the tile's fallback. It depends on a successful exit of the entire batch, even when another cache is readable.
+19. `ai-usage/refresh/UsageRefresh.qml:23,40`, `ai-usage/bin/collect-usage:26`: Hiding the last view stops timers but leaves an in-flight sequential batch running, including its later collectors. An isolated QML fixture continued to a later collection step after all views were hidden.
+20. `ai-usage/components/AiUsageNowCard.qml:78`: The repeating live-session pulse bypasses Shima's motion policy and continues with reduced motion enabled.
+
+### Installer, performance, and validation
+
+21. `install.sh:9,37`: The installer checks only for a manifest. In a throwaway home, it reported success and replaced a prior bundle with a manifest-only source after a successful reload stub.
+22. `install.sh:7`: The installer hardcodes `~/.config` even though Shima resolves its widgets through the XDG configuration directory. A test with `XDG_CONFIG_HOME` set installed into the wrong tree and reported success.
+23. `ai-usage/bin/codex-usage:1082`, `ai-usage/refresh/UsageRefresh.qml:52`: Native/legacy reconciliation scans the native list again for every legacy record. A synthetic long thread took 0.065 seconds at 1,000 requests, 0.590 seconds at 4,000, and 4.498 seconds at 12,000 for the history pass alone, before the other collection and pricing work.
+24. `test/test_transitions.py:98`: The native test helper sets `QML_IMPORT_PATH` but inherits `QML2_IMPORT_PATH`. The host's Ryoku imports can displace the fixture stubs, causing the tests to reach real service imports and abort. The isolated four-test comparison passed without that variable and failed with it.
+25. `test/lint.sh:25`: The single `bash -n` invocation checks only the launcher. Bash treats `install.sh` as a positional argument, leaving the installer unchecked by that gate. Standalone `main` also has no GitHub workflow running these checks automatically.
+
+### Smaller product and documentation gaps
+
+26. `ai-usage/components/AiUsageActivityCard.qml:22`: The Today outline reads a one-time clock binding. When a loaded view stays open past midnight, the map can advance while its outline remains on yesterday.
+27. `ai-usage/IrisCompact.qml:414`, `ai-usage/components/AiUsageFoldHeader.qml:25`, `ai-usage/components/AiUsageMenu.qml:94`: The agent/period menus and fold headers use pointer-only input, with no keyboard navigation or focus handling.
+28. `README.md:65,114,242,518`, `ai-usage/widget.json:6`: Current metadata and getting-started sections conflict with the three-agent release. The guide also says the period drives Now even though its sessions are independent, and still says Claude is held out of the fork.
+29. `test/make-demo-caches.py:96,147,169`: Preview fixtures lack `_spending` and exact 24-hour bins. They cannot exercise the current API Value display, and their sampled hourly totals are unrelated to the daily-model figures used in the same preview.
+
+Validation: `test/run.sh` passed all 235 tests, the host-source check, and cache contracts in an isolated environment. The normal inherited desktop environment caused five native failures; the focused `QML2_IMPORT_PATH` comparison isolated the fixture problem. Direct syntax checks passed for all shell entry points. Qt lint completed with 95 diagnostics, mostly unqualified access, and remains a warning-only signal. Numeric reproductions used synthetic records, temporary homes, or stubbed network/reload commands. No live UI exercise, live account test, or verification of every provider catalog rate was performed. Temporary evidence is under `/tmp/opencode/shima-review.OUfk4L/`.
+
+This entry records the review only. Runtime, tests, installed widget, live caches, and remote branches were not changed. No fixes are committed.
+
+## 2026-12-12 — Local Ryoku fork `unstable-dev` synchronized
+
+Fetched `methos28/ryoku:unstable-dev` and fast-forwarded the local branch in `/home/methos/ryoku-arch` from `cd1a06478` to `926d6c4a2` (211 commits). Checked out the synchronized branch in the linked worktree `/home/methos/Projects/ryoku-fork-unstable-dev`; it is clean and matches the fork remote exactly. The primary fork checkout remains on `ai-usage-dashboard` at `f039733d7`, and the older clone at `/home/methos/Projects/ryoku-unstable` retains its separate, diverged branch.
+
+The fork's `unstable-dev` is an ancestor of `ai-usage-dashboard`. Its bundled widget and guide predate the later accounting, saved-title, motion, and agent-switch changes already in the feature branch and standalone module. No newer widget changes were available to import from this fork branch; copying its runtime over the standalone sources would undo approved work. The separate upstream `Ryoku-dev/ryoku:unstable-dev` currently resolves to `b508a1e4d`, outside this fork-to-local synchronization. No application source edits, live deployment, merge commit, or push were made.
+
+## 2026-12-12 — Dashboard branch merged with official Ryoku unstable
+
+Merged official `Ryoku-dev/ryoku:unstable-dev` at `b508a1e4dd2d733ccb5aa64d7138112bbc83089f` into local `/home/methos/ryoku-arch` branch `ai-usage-dashboard`, using the existing branch name rather than creating a replacement. Merge commit `e58122acb3e8bb28f1112f6ff8da6c459f2f2f03` has parents `f039733d7` and `b508a1e4d`. There were no conflicts. The widget and its guide are byte-identical to the feature's previous tree; the merged branch differs from upstream only in the existing widget motion and agent-switch changes, their guide, and changelog entry. The GitHub fork feature branch still points to `f039733d7`; no push was performed.
+
+All 235 standalone regression cases passed against the merged Ryoku widget, with isolated fixture state, and the merged checkout passed the QML lint, binding, delivery, and compositor-isolation checks. The normal commit hooks passed. The broad merge diff inherits whitespace diagnostics in the upstream preview-share-picker patch and the Void package translations table. The module's scoped whitespace check passed. The standalone application needs no import: its runtime matches the merged widget apart from the existing port-specific manifest and OpenCode labels.
+
+The desktop was switched to the official signed unstable build `v1.1.1.dev.1051+gb508a1e`, based on the same `b508a1e4d` commit. It remains pinned to that package build. The built-in source tracking command reserves `/home/methos/ryoku-arch`; using the frozen package build preserved the user's fork and its worktrees. The shell and Hyprland are live, the installed user widget matches every pre-update file hash, and two native smoke tests passed with the updated installation. GRUB remains first, user-owned GRUB files and the EFI executable were unchanged, and the regenerated snapshot menus retain the existing boot paths. Pre/post Snapper snapshots are 322 and 323. No reboot was performed.
+
+### Local OpenChamber context for the Ryoku checkout
+
+The Ryoku checkout now loads `.opencode/shima-module.md` through an ignored `.opencode/opencode.jsonc`. The configuration exposes the existing standalone `ai-usage-development` skill directly, without copying it or the project records. The live OpenCode API confirmed both the instruction entry and the resolved skill. Ryoku's existing `/.opencode/` ignore rule covers the local files, and `git add --dry-run --all` selected neither. The local guide directs agents to the standalone progress log and requires explicit staging of module delivery paths. No tracked file or hook in the Ryoku fork was changed by this setup.
+
+The same checkout also has a local Codex `AGENTS.override.md`, excluded by `.git/info/exclude`. It explicitly directs Codex to the tracked Ryoku `AGENTS.md` and the shared Shima workflow. `codex debug prompt-input` confirmed the override, workflow reference, and skill advertisement without a model request. Claude Code has an ignored `.claude/CLAUDE.md` that imports both instruction files; both imports and the skill link resolve, but Claude Code is not installed in this environment for a startup check. The Codex and Claude skill entries link to the single canonical standalone skill. Progress is shared through the standalone records rather than any client-specific conversation history, memory database, or configuration.
+
+## 2026-12-12 — December audit repair and feature-branch delivery
+
+The user selected fixing all 29 audit findings, validating and installing the standalone module, and publishing the Ryoku mirror to `methos28/ryoku:ai-usage-dashboard`. The development baseline is standalone `f9b34f0`; the live bundle matched all 32 runtime files before work. The Ryoku branch already includes upstream merge `e58122ac`; its published head is `f039733d7`. Standalone tests, installer, project records, and CI stay in the standalone checkout.
+
+Source repairs cover login-bound Codex quotas and reset expiry, request accounting across split rollouts and streaming transcript snapshots, bad-data recovery, stale session checks, history repair and local-hour DST transitions. Quota readings with no account attribution are unavailable; they no longer fall back to rollout measurements. Freshly reconstructed history replaces overlapping cached totals, while unavailable slots remain as historical estimates. Pricing verifies the rates actually fetched and keeps saved historical prices. The widget now distinguishes last-known limits, probes cache contents, stops its worker when the last view closes, respects reduced motion, rolls the Activity date forward, and exposes keyboard controls. Installer, fixture, documentation and automated-check changes stay in the standalone project.
+
+Early read-only native Codex accounting checks preserved all 1,137 previously observed request totals and recovered 143 older requests. The 12,000-request synthetic mirror reconciliation took 0.619 seconds versus 4.552 seconds at the audited revision. Final validation, deployment and publication are recorded separately.
+
+### Validation, live installation and publication
+
+The standalone suite and the suite targeting the actual Ryoku mirror each passed 256 cases with no skips, including the real Qt cache, keyboard, motion, and collection probes. The final mirror ordering change also passed all 64 Codex cases in both checkouts. Applicable cache contracts, QML lint and bindings, delivery, compositor isolation, scoped whitespace, and normal Ryoku Git hooks passed.
+
+Installed the standalone bundle through `install.sh`. All 32 shipped files match canonical source. A normal Island collection refreshed OpenCode, Codex, and Claude caches, each with private permissions and 48 clock-hour slots. All 29 pre-existing historical daily price dictionaries are unchanged after the live refresh. The shell is running, and the inspected log contained no module error. The previous widget is backed up under `~/.local/share/ryoku/ai-usage-backup/` on this host.
+
+Published `6ad0fd211f2e3f87dceb98934c20c53bfead966e` to `methos28/ryoku:ai-usage-dashboard` and verified the actual GitHub ref. The branch includes the previously local upstream merge. The standalone runtime, installer, regressions, CI and records are committed locally; the standalone GitHub `main` was outside this publication.

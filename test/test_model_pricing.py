@@ -163,6 +163,25 @@ class ModelPricingTest(unittest.TestCase):
         self.assertEqual(result['models']['gpt-unit']['input'], 2)
         self.assertIn('developers.openai.com', result['source'])
 
+    def test_partial_catalog_does_not_reverify_unrelated_rates(self):
+        catalog = {'openai': {'models': {'test-model': {'cost': {'input': 1, 'output': 2}}}}}
+        self.globals['download'] = lambda url: json.dumps(catalog) if url == self.module['CATALOG_URL'] else ''
+        now = self.now + 31 * 86400
+        required = [('gpt-5.5', 100, 'standard')]
+        result = self.load('openai', state_dir=self.state, now=now, required=required)
+        self.assertTrue(result['stale'])
+        self.assertLess(result['verified_rates']['gpt-5.5']['standard'], now)
+        fresh = self.load('openai', state_dir=self.state, now=now + 1, required=[('test-model', 100, 'standard')])
+        self.assertFalse(fresh['stale'])
+
+    def test_official_claude_batch_keeps_missing_cache_rates_unavailable(self):
+        official = ('## Model Pricing\n| Model | Input | 5m | 1h | Cache | Output |\n'
+                    '| Claude Example 1 | $5 | - | - | - | $10 |\nThe Batch API offers a 50% discount.')
+        parsed = self.module['parse_official'](official, 'anthropic')
+        batch = self.resolve(parsed, 'claude-example-1', service_tier='batch')
+        self.assertEqual(batch['input'], 2.5)
+        self.assertNotIn('cache_write_1h', batch)
+
     def test_offline_refresh_retains_last_good_prices_and_throttles_failure(self):
         cache = self.state / 'prices-openai.json'
         cache.write_text(json.dumps({'models': {'gpt-retained': {'input': 3, 'output': 9}},

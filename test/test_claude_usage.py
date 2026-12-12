@@ -177,7 +177,28 @@ class ClaudePreviewTest(unittest.TestCase):
         second=json.loads(json.dumps(copy))
         second['sessionId']='another-session'
         (self.projects/'session.jsonl').write_text('\n'.join(map(json.dumps,[self.event,self.event,copy,second]))+'\n')
-        self.assertEqual(self.run_collector()['_diagnostics']['requests'],3)
+        self.assertEqual(self.run_collector()['_diagnostics']['requests'],2)
+
+    def test_later_request_id_replaces_already_priced_fallback(self):
+        first = json.loads(json.dumps(self.event))
+        first.pop('requestId')
+        first['message']['usage']['output_tokens'] = 100
+        transcript = self.projects / 'session.jsonl'
+        transcript.write_text(json.dumps(first) + '\n')
+        self.assertEqual(self.run_collector()['_spending']['priced_tokens'], 1400)
+        transcript.write_text(json.dumps(self.event) + '\n')
+        self.assertEqual(self.run_collector()['_spending']['priced_tokens'], 1600)
+        transcript.write_text('\n'.join(map(json.dumps, [self.event, first])) + '\n')
+        both = self.run_collector()
+        self.assertEqual(both['_today_tokens'], 1600)
+        self.assertEqual(both['_spending']['priced_tokens'], 1600)
+
+    def test_fully_attributed_one_hour_cache_writes_are_priced(self):
+        self.event['message']['usage']['cache_creation'] = {'ephemeral_1h_input_tokens': 200}
+        (self.projects / 'session.jsonl').write_text(json.dumps(self.event) + '\n')
+        spending = self.run_collector()['_spending']
+        self.assertEqual(spending['priced_tokens'], 1600)
+        self.assertEqual(spending['unpriced_tokens'], 0)
 
     def test_observed_model_switch_keeps_writes_thinking_and_snapshot_boundaries(self):
         # Sanitized usage counters from the reported run. No prompts, native

@@ -74,7 +74,8 @@ AiUsageGlassCard {
                 role: IrisText.Meta
                 color: IrisStyle.muted
                 font.pixelSize: Math.round(10 * IrisStyle.density)
-                text: usage.plan.length > 0 ? usage.plan : ""
+                 text: page.activeTool === "codex" && usage.quotaLastKnown === true
+                     ? Translation.tr("Last known") : usage.plan
             }
         }
 

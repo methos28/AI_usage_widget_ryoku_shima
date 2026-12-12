@@ -277,7 +277,7 @@ class CodexUsageTest(unittest.TestCase):
         self.assertEqual([x['minutes'] for x in cache['_windows']], [10080])
         self.assertEqual(cache['5h-utilization'], '')
 
-    def test_rollout_fallback_free_window(self):
+    def test_unbound_rollout_quotas_are_not_published(self):
         self.env.pop('CODEX_USAGE_RATE_LIMITS_JSON')
         self.records[-1]['payload']['rate_limits'] = {
             'limit_id': 'codex', 'plan_type': 'free',
@@ -285,18 +285,95 @@ class CodexUsageTest(unittest.TestCase):
                         'resets_at': self.now + 2500000}}
         self.write(self.path, self.records)
         cache = self.collect()
-        self.assertEqual(cache['_source'], 'rollout')
-        self.assertEqual([x['minutes'] for x in cache['_windows']], [43200])
-        self.assertEqual(cache['_windows'][0]['utilization'], 0.48)
+        self.assertEqual(cache['_source'], 'local')
+        self.assertEqual(cache['_windows'], [])
+        self.assertGreater(cache['_periods']['all']['tokens'], 0)
 
-    def test_rollout_fallback_ignores_previous_plan_windows(self):
+    def test_login_change_cannot_restore_rollout_quota(self):
+        self.assertTrue(self.collect()['_windows'])
         paid = dict(self.records[1])
         paid['payload'] = dict(paid['payload'], rate_limits={
             'limit_id': 'codex', 'plan_type': 'plus',
             'primary': {'used_percent': 20, 'window_minutes': 300, 'resets_at': self.now + 3000},
             'secondary': {'used_percent': 10, 'window_minutes': 10080, 'resets_at': self.now + 90000}})
         self.records[1] = paid
-        self.test_rollout_fallback_free_window()
+        (self.sessions.parent / 'auth.json').write_text('{}')
+        self.env['OPENAI_API_KEY'] = 'fixture-login-change'
+        self.test_unbound_rollout_quotas_are_not_published()
+
+    def test_malformed_quota_and_retained_rows_keep_valid_history(self):
+        self.env.pop('CODEX_USAGE_RATE_LIMITS_JSON')
+        self.records[-1]['payload']['rate_limits'] = {'limit_id': 'codex', 'primary': 'bad'}
+        self.write(self.path, self.records)
+        self.activity.write_text(json.dumps({'schemaVersion': 5, 'usageRecords': {
+            'invalid': {'time': self.now * 1000}}}))
+        cache = self.collect()
+        self.assertEqual(cache['_windows'], [])
+        self.assertGreater(cache['_periods']['all']['tokens'], 0)
+
+    def test_cross_file_legacy_mirror_without_native_thread_snapshot(self):
+        event = self.records[1]
+        native = {'timestamp': event['timestamp'], 'type': 'token_usage_record',
+                  'payload': {'response_id': 'response-1',
+                              'usage': event['payload']['info']['total_token_usage']}}
+        self.write(self.path, self.records[:2])
+        expected = self.collect()['_today_tokens']
+        self.write(self.archive / 'native-page.jsonl', [self.records[0], native])
+        self.assertEqual(self.collect()['_today_tokens'], expected)
+
+    def test_partial_counter_reset_uses_whole_request(self):
+        first = self.event(1000, 600, 300, -120)
+        second = self.event(1100, 150, 20, -60)
+        second['payload']['info']['last_token_usage'] = second['payload']['info']['total_token_usage']
+        self.write(self.path, [self.records[0], first, second])
+        self.assertEqual(self.collect()['_today_tokens'], 2100)
+
+    def test_all_time_counts_old_rollouts_regardless_of_file_mtime(self):
+        age = 100 * 86400
+        self.write(self.path, [self.records[0], self.event(800, 0, 0, -age)])
+        os.utime(self.path, (self.now - age, self.now - age))
+        self.assertEqual(self.collect()['_periods']['all']['tokens'], 800)
+        os.utime(self.path, (self.now, self.now))
+        self.assertEqual(self.collect()['_periods']['all']['tokens'], 800)
+
+    def test_reconstructed_empty_day_drops_old_total_and_bounds_hour_slots(self):
+        self.collect()
+        date = datetime.fromtimestamp(self.now).strftime('%Y-%m-%d')
+        old = json.loads(self.cache.read_text())
+        old['_days'] = [{'date': date, 'tokens': 99999, 'cacheRead': 0}]
+        self.cache.write_text(json.dumps(old))
+        self.activity.unlink()
+        invalid = self.event(1000, 0, 0, -60)
+        invalid['payload']['info']['total_token_usage']['input_tokens'] = 'bad'
+        self.write(self.path, [self.records[0], invalid])
+        self.assertFalse(any(day['date'] == date and day['tokens'] for day in self.collect()['_days']))
+        self.now += 72 * 3600
+        self.env['CODEX_USAGE_NOW'] = str(self.now)
+        self.assertEqual(len(self.collect()['_hours']), 48)
+
+    def test_running_needs_active_rollout_lifecycle(self):
+        self.write(self.path, self.records)
+        self.assertFalse(self.collect()['_sessions'][0]['running'])
+        started = {'timestamp': self.stamp(-20), 'type': 'event_msg',
+                   'payload': {'type': 'task_started'}}
+        self.write(self.path, [*self.records, started])
+        self.assertTrue(self.collect()['_sessions'][0]['running'])
+        self.path.rename(self.archive / self.path.name)
+        self.assertFalse(self.collect()['_sessions'][0]['running'])
+
+    def test_invalid_quota_utilization_is_not_normalized_to_a_number(self):
+        parser = runpy.run_path(str(COLLECTOR))['normalize_window']
+        for value in ('bad', float('nan'), -1, 101, True):
+            self.assertIsNone(parser('primary', dict(usedPercent=value, windowDurationMins=300)))
+
+    def test_rpc_cooldown_ends_when_the_cached_window_resets(self):
+        with patch.dict(os.environ, self.env, clear=True):
+            codex = runpy.run_path(str(COLLECTOR))
+            (self.sessions.parent / 'auth.json').write_text('{}')
+            codex['atomic_write_json'](codex['RPC_FILE'], dict(checked_at=self.now - 15,
+                context=codex['rpc_context'](), data={'rateLimits': {'primary': {
+                    'usedPercent': 98, 'windowDurationMins': 300, 'resetsAt': self.now - 1}}}))
+            self.assertEqual(codex['cached_rpc'](), (None, False))
 
     def test_actual_qml_window_parser_and_absolute_reset_time(self):
         # Execute the shipped function bodies rather than a Python translation.

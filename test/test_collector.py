@@ -241,6 +241,8 @@ class CollectorTest(unittest.TestCase):
         write_v2_store(self.data)
         self.assertEqual(run_collector(self.data,self.cache).returncode,0)
         before=self.read_cache();source=before['_source']
+        original_day = before['_days'][-1]['tokens']
+        original_hour = before['_hours'][-1]['tokens']
         before['_days'][-1]['tokens']+=9000
         before['_hours'][-1]['tokens']+=9000
         self.cache.write_text(json.dumps(before))
@@ -260,24 +262,60 @@ class CollectorTest(unittest.TestCase):
                 self.cache.write_text(json.dumps(snapshot))
                 self.assertEqual(run_collector(self.data,self.cache).returncode,0)
                 recovered=self.read_cache()
-                self.assertEqual(recovered['_days'][-1]['tokens'],before['_days'][-1]['tokens'])
-                self.assertEqual(recovered['_hours'][-1]['tokens'],before['_hours'][-1]['tokens'])
+                self.assertEqual(recovered['_days'][-1]['tokens'], original_day)
+                self.assertEqual(recovered['_hours'][-1]['tokens'], original_hour)
                 self.assertFalse(recovered.get('_stale',False))
                 self.assertEqual(recovered['_source'],source)
 
-    def test_day_history_never_decreases(self) -> None:
+    def test_canonical_day_replaces_inflated_cache(self) -> None:
         write_v2_store(self.data)
         run_collector(self.data, self.cache)
         data = self.read_cache()
         today = datetime.now().strftime("%Y-%m-%d")
         row = next(day for day in data["_days"] if day["date"] == today)
+        expected = row["tokens"]
         row["tokens"] = 9_000_000
         self.cache.write_text(json.dumps(data))
 
         proc = run_collector(self.data, self.cache)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         after = next(day for day in self.read_cache()["_days"] if day["date"] == today)
-        self.assertGreaterEqual(after["tokens"], 9_000_000)
+        self.assertEqual(after["tokens"], expected)
+
+    def test_residual_moves_between_days_without_creating_tokens_or_cost(self):
+        write_v2_store(self.data)
+        older = now_ms() - 86400000
+        recent = now_ms()
+        with sqlite3.connect(self.data / 'opencode.db') as db:
+            row = json.loads(db.execute('select data from session_message').fetchone()[0])
+            row['time'] = {'created': older, 'completed': older}
+            db.execute('update session_message set time_created=?, data=?', (older, json.dumps(row)))
+            db.execute('update session_v2 set time_created=?, tokens_input=tokens_input+100, cost=cost+.8', (older,))
+        self.assertEqual(run_collector(self.data, self.cache).returncode, 0)
+        before = self.read_cache()['_days'][0]
+        with sqlite3.connect(self.data / 'opencode.db') as db:
+            row['time'] = {'created': recent, 'completed': recent}
+            db.execute('insert into session_message values (?,?,?,?)',
+                       ('ses_1', 'assistant', recent, json.dumps(row)))
+        self.assertEqual(run_collector(self.data, self.cache).returncode, 0)
+        after = self.read_cache()
+        self.assertGreater(before['tokens'], after['_days'][0]['tokens'])
+        self.assertGreater(before['cost'], after['_days'][0]['cost'])
+        for key in ('tokens', 'cost'):
+            self.assertAlmostEqual(sum(day[key] for day in after['_days']), after['_periods']['all'][key])
+
+    def test_bad_sql_json_and_old_busy_stamp_do_not_block_valid_history(self):
+        write_v2_store(self.data)
+        with sqlite3.connect(self.data / 'opencode.db') as db:
+            db.execute('alter table session_message rename to original')
+            db.execute('create table session_message(session_id text, type text, time_created integer, data)')
+            db.execute('insert into session_message select * from original')
+            db.execute('insert into session_message select session_id,type,time_created,123 from original')
+            db.execute('update session_v2 set time_idle=0,time_busy=1')
+        result = run_collector(self.data, self.cache)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertGreater(self.read_cache()['_today_tokens'], 0)
+        self.assertFalse(self.read_cache()['_sessions'][0]['running'])
 
     def test_lock_skips_a_concurrent_run(self) -> None:
         write_v2_store(self.data)

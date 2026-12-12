@@ -1,11 +1,14 @@
 # Current project plan
 
-Updated for the portable standalone checkpoint, 2026-11-20.
+Updated after the December 12, 2026 audit repair.
 The previous long plan is preserved in
 `docs/history/PLAN-through-2026-11-18.md`; PROJECT_LOG.md remains append-only.
 
 ## Completed
 
+- The 29 December audit findings were addressed. The live widget matches the
+  32-file standalone bundle. Both test targets passed 256 cases. The runtime
+  mirror is published as `6ad0fd211`; the standalone repair is committed locally.
 - Self-contained OpenCode/Codex/Claude collection, quota handling, request
   deduplication, historical pricing and native session lifecycle work.
 - All November 17 audit fixes and PR #881 identity-promotion correction.

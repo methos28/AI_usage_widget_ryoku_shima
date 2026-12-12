@@ -62,6 +62,35 @@ class RollingHistoryTest(unittest.TestCase):
         self.assertEqual(result['tokens'],0)
         self.assertEqual(len(result['hours']),24)
 
+    def test_today_keeps_both_offsets_across_half_hour_dst_changes(self):
+        # Lord Howe moves the clock at a half-hour boundary in both directions.
+        for before, after in (((2026, 10, 3, 15, 15), (2026, 10, 3, 18, 0)),
+                              ((2026, 4, 4, 14, 40), (2026, 4, 4, 17, 0))):
+            stamp = datetime(*before, tzinfo=timezone.utc).timestamp()
+            now = datetime(*after, tzinfo=timezone.utc).timestamp()
+            rows = [dict(time=int(stamp * 1000), total=100, cache_read=20),
+                    dict(time=int(now * 1000), total=200, cache_read=40)]
+            try:
+                with patch.dict(os.environ, TZ='Australia/Lord_Howe'):
+                    time.tzset()
+                    with patch.object(time, 'time', return_value=now), patch.dict(os.environ, CODEX_USAGE_NOW=str(now)):
+                        for hours in (CODEX['history_hours'](rows), OPENCODE['hour_history'](rows)):
+                            self.assertEqual(len(hours), 48)
+                            self.assertEqual(sum(row['tokens'] for row in hours), 300)
+                            self.assertEqual(sum(row['cacheRead'] for row in hours), 60)
+            finally:
+                time.tzset()
+
+    def test_demo_spending_and_chart_use_the_same_fixture_totals(self):
+        demo = runpy.run_path(str(Path(__file__).with_name('make-demo-caches.py')))
+        data = demo['build']('codex', 'Plus', 'fixture', [('fixture', 1, 1)], 12000, .4, .2, .1)
+        period = data['_periods']['24h']
+        self.assertEqual(len(period['hours']), 24)
+        self.assertEqual(period['end'] - period['start'], 86400000)
+        self.assertEqual(sum(row['tokens'] for row in period['hours']), period['tokens'])
+        self.assertEqual(sum(row['cacheRead'] for row in period['hours']),
+                         sum(row['totalWithCacheRead'] - row['total'] for row in period['models']))
+        self.assertGreater(data['_spending']['amount'], 0)
 
 if __name__=='__main__':
     unittest.main(verbosity=2)

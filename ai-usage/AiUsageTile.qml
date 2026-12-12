@@ -19,7 +19,7 @@ AbstractBackgroundWidget {
     readonly property string tool: CustomWidgets.getConfigValue("ai-usage", "tool", "opencode")
     readonly property var labels: ({ opencode: "OpenCode", claude: "Claude", codex: "Codex" })
     readonly property string activeTool: {
-        if (!availability.ready || !usage.collectionReady) return root.tool
+        if (!availability.ready) return root.tool
         const available = ["opencode", "codex", "claude"].filter(tool => availability[tool])
         return available.includes(root.tool) ? root.tool : String(available[0] ?? "opencode")
     }
@@ -79,6 +79,7 @@ AbstractBackgroundWidget {
             text: !usage.has || !root.dataReady ? "-"
                 : usage.hasPlan && usage.windows.length > 0
                     ? usage.windows[0].pct + "% · " + usage.windows[0].label
+                        + (usage.quotaLastKnown ? " · " + Translation.tr("Last known") : "")
                     : Translation.tr("%1 tokens today").arg(usage.kmg(usage.today))
             font {
                 pixelSize: Math.round(Appearance.font.pixelSize.large * root.scaleFactor)

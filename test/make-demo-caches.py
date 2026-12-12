@@ -8,10 +8,13 @@ import argparse
 import json
 import os
 import random
+import runpy
 from datetime import datetime, timedelta
 from pathlib import Path
 
 random.seed(20261105)
+
+HISTORY = runpy.run_path(str(Path(__file__).resolve().parents[1] / "ai-usage/bin/rolling-history.py"))
 
 
 def fmt(value: int) -> str:
@@ -30,9 +33,13 @@ def day_keys(days: int) -> list[str]:
 def models_for(period_tokens: int, period_cache: int, models: list[tuple[str, float, float]]):
     """models: (name, token share, cache share) -> rows the cards understand."""
     rows = []
-    for name, token_share, cache_share in models:
-        total = int(period_tokens * token_share)
-        cache = int(period_cache * cache_share)
+    assigned_tokens = assigned_cache = 0
+    for index, (name, token_share, cache_share) in enumerate(models):
+        last = index == len(models) - 1
+        total = period_tokens - assigned_tokens if last else int(period_tokens * token_share)
+        cache = period_cache - assigned_cache if last else int(period_cache * cache_share)
+        assigned_tokens += total
+        assigned_cache += cache
         total_cache = total + cache
         rows.append({
             "name": name,
@@ -81,6 +88,7 @@ def build(tool: str, plan: str, model: str, models: list[tuple[str, float, float
     cost7 = round(sum(day["cost"] for day in last7), 4)
 
     def period(rows):
+        rows = list(rows)
         tokens = sum(day["tokens"] for day in rows)
         cache = sum(day["cacheRead"] for day in rows)
         total = tokens + cache
@@ -94,16 +102,30 @@ def build(tool: str, plan: str, model: str, models: list[tuple[str, float, float
         }
 
     now = datetime.now()
-    hours = []
-    for index in range(47, -1, -1):
-        moment = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=index)
-        active = 0.15 < random.random()
-        tokens = int(random.uniform(8_000, 190_000)) if active else 0
-        hours.append({
-            "start": int(moment.timestamp() * 1000),
-            "tokens": tokens,
-            "cacheRead": int(tokens * random.uniform(15, 35)),
-        })
+    now_ms = int(now.timestamp() * 1000)
+    messages = []
+    for day in days[-3:]:
+        midnight = datetime.fromisoformat(day["date"])
+        start = int(midnight.timestamp() * 1000)
+        end = min(now_ms + 1, int((midnight + timedelta(days=1)).timestamp() * 1000))
+        stamps = list(range(start, end, HISTORY["HOUR_MS"]))
+        if not stamps:
+            continue
+        weights = [random.randint(1, 10) for _ in stamps]
+        total_weight = remaining_weight = sum(weights)
+        remaining_tokens, remaining_cache = day["tokens"], day["cacheRead"]
+        for stamp, weight in zip(stamps, weights):
+            tokens = remaining_tokens * weight // remaining_weight
+            cache = remaining_cache * weight // remaining_weight
+            messages.append(dict(time=stamp, total=tokens, cache_read=cache, tokens=tokens,
+                                 cacheRead=cache, cost=day["cost"] * weight / total_weight))
+            remaining_tokens -= tokens
+            remaining_cache -= cache
+            remaining_weight -= weight
+    hours = HISTORY["clock_hours"](messages, now.timestamp())
+    rolling = HISTORY["rolling_period"](messages, now_ms, lambda selected, _: period(selected))
+    month = today["date"][:7]
+    month_rows = [day for day in days if day["date"].startswith(month)]
 
     recent = [{"date": day["date"], "tokens": day["tokens"]} for day in last7]
 
@@ -166,9 +188,16 @@ def build(tool: str, plan: str, model: str, models: list[tuple[str, float, float
         "_days": days,
         "_hours": hours,
         "_sessions": sessions,
+        "_spending": {
+            "kind": "api-equivalent", "month": month, "currency": "USD",
+            "amount": round(sum(day["cost"] for day in month_rows), 4), "partial": False,
+            "priced_tokens": sum(day["tokens"] + day["cacheRead"] for day in month_rows),
+            "unpriced_tokens": 0, "priced_days": [day["date"] for day in month_rows],
+            "unpriced_days": [], "price_date": today["date"], "stale_prices": False,
+        },
         "_periods": {
             "today": period([today]),
-            "24h": period([today]),
+            "24h": rolling,
             "7": period(last7),
             "30": period(last30),
             "all": period(days),

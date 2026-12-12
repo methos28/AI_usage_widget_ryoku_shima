@@ -347,6 +347,7 @@ Item {
             Math.round(point.x + (trigger.width - periodMenu.width) / 2)))
         periodMenu.y = Math.max(0, Math.min(Math.round(point.y + 4 * IrisStyle.density),
             Math.round(root.implicitHeight - periodMenu.height - 2)))
+        periodMenu.returnFocus = trigger
         periodMenu.open = true
     }
 
@@ -383,7 +384,18 @@ Item {
                 radius: height / 2
                 color: agentMenu.open ? IrisStyle.fillHover : IrisStyle.fillQuiet
                 border.width: 1
-                border.color: ColorUtils.applyAlpha(IrisStyle.text, 0.10)
+                border.color: agentChip.activeFocus ? IrisStyle.accent : ColorUtils.applyAlpha(IrisStyle.text, 0.10)
+                activeFocusOnTab: root.agentSwitchable
+                Accessible.role: Accessible.Button
+                Accessible.name: root.toolLabel
+                Accessible.onPressAction: agentChip.activate()
+                Keys.onReturnPressed: agentChip.activate()
+                Keys.onEnterPressed: agentChip.activate()
+                Keys.onSpacePressed: agentChip.activate()
+                function activate(): void {
+                    if (agentMenu.open) agentMenu.open = false
+                    else root.openAgentMenu()
+                }
 
                 Row {
                     id: agentChipRow
@@ -416,7 +428,10 @@ Item {
                     enabled: root.agentSwitchable
                     hoverEnabled: true
                     cursorShape: root.agentSwitchable ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: agentMenu.open ? agentMenu.open = false : root.openAgentMenu()
+                    onClicked: {
+                        agentChip.forceActiveFocus(Qt.MouseFocusReason)
+                        agentChip.activate()
+                    }
                 }
             }
 
@@ -534,6 +549,7 @@ Item {
         z: 92
         options: root.agentOptions
         currentValue: root.tool
+        returnFocus: agentChip
         onPicked: value => CustomWidgets.setConfigValue("ai-usage", "tool", value)
     }
     AiUsageMenu {

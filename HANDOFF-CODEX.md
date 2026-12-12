@@ -3,6 +3,15 @@
 This repository is the standalone source of truth for the AI Usage Shima
 module. Start from the repository root, regardless of the PC or username.
 
+## Latest checkpoint: December 12, 2026
+
+The December repair addresses all 29 audit findings. The 32-file standalone
+bundle was installed and all three live collectors refreshed. Standalone and
+Ryoku-targeted test runs passed 256 cases each. The runtime mirror was published
+on `methos28/ryoku:ai-usage-dashboard` at `6ad0fd211`. The standalone repair
+commit is local; its GitHub `main` still has the November continuity checkpoint.
+See `PROJECT_LOG.md` for the evidence.
+
 ## Read first
 
 Read `AGENTS.md`, `memory/current-state.md`, `PLAN.md`, and the complete
@@ -23,9 +32,8 @@ git rev-list --left-right --count HEAD...origin/main
 
 Expected standalone origin:
 `https://github.com/methos28/AI_usage_widget_ryoku_shima.git`, branch `main`.
-The runtime includes all approved work through source revision `24b6db3`.
-The most recent continuity commit may be newer; use Git rather than a frozen
-self-referential hash in this document.
+The November hosted checkpoint includes approved work through source revision
+`24b6db3`. Use local and remote Git refs to distinguish it from later work.
 
 ## Current approved behavior
 
@@ -36,9 +44,9 @@ self-referential hash in this document.
   reduced motion, hidden-state stopping and smooth mid-animation retargeting.
 - All six agent switch directions are guarded: matching snapshot ownership,
   neutral loading, old read generations and newer queued cache versions.
-- The optional Ryoku feature branch is `ai-usage-dashboard`, published as
-  `f039733d7`. It was synced with upstream `3f4f6ee` on November 18. Fetch fresh
-  refs before future synchronization; that is not a claim about today's tip.
+- The optional Ryoku feature branch is `ai-usage-dashboard`. The latest
+  verified publication is `6ad0fd211`, based on upstream `b508a1e4d`.
+  Fetch fresh refs before future synchronization.
 - PRs #779 and #881 are merged. No new motion PR was created by the agent.
   The local title/body drafts describe the motion and switch-handoff delta.
 
@@ -56,14 +64,10 @@ that PC's desktop. Never import the original PC's boot or account configuration.
 
 ## Where we left off
 
-The requested code, audits, review fix, motion tuning and performance work are
-complete. The original host now has Ryoku 1.1.0; its user-installed widget still
-matches all 32 approved source files. No reinstall or desktop change is part
-of this checkpoint export. Machine-specific follow-up is described separately
-in `memory/local-machine.md`.
-
-There is no active preview hold or unimplemented item from the November 17
-bug audit. Ask for the user's next project goal instead of redoing old phases.
+There is no active preview hold or outstanding item from the recorded November
+and December audit repair passes. The older checkpoint and host notes are
+historical; use the December checkpoint and current host status to identify
+the live module.
 When making new changes, preserve the source-first workflow and append evidence
 to the project log.
 

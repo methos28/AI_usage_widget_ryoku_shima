@@ -43,6 +43,8 @@ Item {
     property var windows: []           // [{label, pct, caption, resetTs}] server-reported quota windows
     property var spending: ({})        // Local API-equivalent estimate and coverage; not account charges.
     property var quota: ({})           // Claude account source, capture time and freshness.
+    readonly property bool quotaLastKnown: (root.tool === "codex" && !root.fresh && root.windows.length > 0)
+        || (root.tool === "claude" && root.quota?.stale === true)
     readonly property var runningSessions: root.fresh ? root.sessions.filter(s => s && s.running) : []
     onTickChanged: root.updateFreshness()
     // A provider plan is what makes a 5h/7d window meaningful. The local

@@ -65,6 +65,7 @@ ShellRoot {
     property real held: 0
     Item { id: container
         Item { id: liveDot; property bool live: true; property real pulse: 1
+            property bool motion: true; property int pulseDuration: 800
 ''' + animation + '''
         }
     }
@@ -81,7 +82,9 @@ ShellRoot {
         container.visible=false;held=liveDot.pulse;
     } }
     Timer { interval:1100;running:true;onTriggered:{
-        console.log(pulseAnimation.paused && Math.abs(liveDot.pulse-held)<0.001 ? 'PULSE-PASS' : 'PULSE-FAIL hidden');Qt.quit();
+        if(!pulseAnimation.paused || Math.abs(liveDot.pulse-held)>=0.001) {console.log('PULSE-FAIL hidden');Qt.quit();return}
+        liveDot.motion=false;
+        console.log(!pulseAnimation.running ? 'PULSE-PASS' : 'PULSE-FAIL reduced motion');Qt.quit();
     } }
 }
 ''')

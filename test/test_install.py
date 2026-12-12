@@ -26,6 +26,7 @@ class InstallTest(unittest.TestCase):
         self.tools.mkdir()
         self.stub('ryoku-shell', 'exit 0')
         self.env = dict(os.environ, HOME=str(self.home), PATH=str(self.tools) + os.pathsep + os.environ['PATH'])
+        self.env.pop('XDG_CONFIG_HOME', None)
 
     def stub(self, name, body):
         path = self.tools / name
@@ -71,10 +72,28 @@ CHECK""")
         (other / 'keep').write_text('other widget')
         result = self.install()
         self.assertEqual(result.returncode, 0, result.stderr)
-        for name in ('collect-usage', 'codex-usage', 'claude-usage', 'model-pricing.py', 'model-prices.json'):
-            self.assertEqual((self.target / 'bin' / name).read_bytes(), (ROOT / 'ai-usage/bin' / name).read_bytes())
+        source = self.repo / 'ai-usage'
+        expected = {file.relative_to(source): file.read_bytes() for file in source.rglob('*') if file.is_file()}
+        installed = {file.relative_to(self.target): file.read_bytes()
+                     for file in self.target.rglob('*') if file.is_file()}
+        self.assertEqual(installed, expected)
         self.assertEqual((other / 'keep').read_text(), 'other widget')
         self.assertFalse(list(self.target.parent.glob('.ai-usage-before.*')))
+
+    def test_missing_component_keeps_installed_widget(self):
+        (self.repo / 'ai-usage/components/AiUsageSpendBody.qml').unlink()
+        result = self.install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('AiUsageSpendBody.qml', result.stderr)
+        self.assertEqual((self.target / 'keep').read_text(), 'previous widget')
+
+    def test_respects_xdg_config_home(self):
+        xdg = self.work / 'custom config'
+        self.env['XDG_CONFIG_HOME'] = str(xdg)
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((xdg / 'inir/widgets/ai-usage/widget.json').is_file())
+        self.assertEqual((self.target / 'keep').read_text(), 'previous widget')
 
 
 if __name__ == '__main__':

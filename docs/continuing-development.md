@@ -28,10 +28,9 @@ Optional qmllint checks also report when the tool is absent.
 bash test/run.sh
 ```
 
-At this checkpoint, the full environment passes 235 cases. A simulated
-source-only environment without qs passes 216 and skips 19 GUI/host-specific
-checks. Skips identify missing validation rather than a desktop compatibility
-claim.
+The standalone GitHub workflow runs the suite in a source-only environment.
+Run it on a Ryoku host with Quickshell and QtTest to cover native QML behavior.
+Skips identify missing validation rather than a desktop compatibility claim.
 
 For an optional Ryoku checkout, point checks at paths on this PC:
 

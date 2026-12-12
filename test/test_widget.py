@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import shutil
 import subprocess
 import tempfile
@@ -66,6 +67,34 @@ const Qt = {formatDate: (d,format) => {
 
 
 class WidgetTest(unittest.TestCase):
+    def test_cancelled_launcher_does_not_start_the_next_collector(self):
+        with tempfile.TemporaryDirectory(prefix='usage-launcher-cancel-') as directory:
+            home = Path(directory)
+            bundle = home / 'bin'
+            bundle.mkdir()
+            launcher = bundle / 'collect-usage'
+            shutil.copy2(WIDGET / 'bin/collect-usage', launcher)
+            first = bundle / 'first'
+            first.write_text('#!/usr/bin/env python3\nimport time\nprint("ready", flush=True)\ntime.sleep(15)\n')
+            first.chmod(0o755)
+            codex = bundle / 'codex-usage'
+            codex.write_text('#!/bin/sh\ntouch "$HOME/next-collector"\n')
+            codex.chmod(0o755)
+            (home / 'codex').mkdir()
+            process = subprocess.Popen([str(launcher), str(first)], stdout=subprocess.PIPE, text=True,
+                                       env=dict(os.environ, HOME=str(home), CODEX_HOME=str(home / 'codex')))
+            try:
+                self.assertTrue(select.select([process.stdout], [], [], 3)[0])
+                self.assertEqual(process.stdout.readline().strip(), 'ready')
+                process.terminate()
+                self.assertEqual(process.wait(timeout=5), 143)
+                self.assertFalse((home / 'next-collector').exists())
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.wait(timeout=5)
+                process.stdout.close()
+
     @unittest.skipUnless(shutil.which('qs'),'Quickshell required')
     def test_native_tile_fallback_reads_qobject_availability(self):
         source=(WIDGET/'AiUsageTile.qml').read_text()
@@ -76,11 +105,8 @@ import Quickshell
 ShellRoot {
  Item { id:root;property string tool:"opencode"
   QtObject {id:availability;property bool ready:true;property bool opencode:false;property bool codex:true;property bool claude:false}
-  QtObject {id:usage;property bool collectionReady:false}
   readonly property string activeTool: {'''+binding(source,'activeTool')+'''}
   Component.onCompleted: {
-   if(activeTool!=="opencode"){console.log("TILE-FAIL readiness");Qt.callLater(Qt.quit);return}
-   usage.collectionReady=true;
    Qt.callLater(()=>{
     if(activeTool!=="codex"){console.log("TILE-FAIL codex");Qt.quit();return}
     availability.codex=false;availability.claude=true;
@@ -99,18 +125,15 @@ ShellRoot {
             self.assertIn('TILE-PASS',result.stdout+result.stderr)
             self.assertNotIn('TypeError',result.stdout+result.stderr)
 
-    def test_tile_falls_back_after_collection_and_preserves_available_selection(self):
+    def test_tile_falls_back_after_cache_probe_and_preserves_available_selection(self):
         source=(WIDGET/'AiUsageTile.qml').read_text()
         script=SETUP+'\nfunction activeTool(){'+binding(source,'activeTool')+'\n}'
         script+='''
 const root={tool:'opencode'};
 const availability={ready:false,opencode:false,codex:true,claude:false};
-const usage={collectionReady:false};
-assert.equal(activeTool(),'opencode');
-availability.ready=true;
-assert.equal(activeTool(),'opencode');
-usage.collectionReady=true;
-assert.equal(activeTool(),'codex');
+ assert.equal(activeTool(),'opencode');
+ availability.ready=true;
+ assert.equal(activeTool(),'codex');
 availability.codex=false;availability.claude=true;
 assert.equal(activeTool(),'claude');
 root.tool='claude';availability.opencode=true;
@@ -492,10 +515,11 @@ ShellRoot {
         script = SETUP + function(page, 'historyWeight') + '\n' + function(activity, 'dayWeight')
         script += '\nfunction trend() {\n' + binding(page, 'trend') + '\n}'
         script += '\nfunction heatmap() {\n' + binding(activity, 'map') + '\n}'
+        script += '\nfunction todayKey() {\n' + binding(activity, 'todayKey') + '\n}'
         script += '''
 const usageModel = {days:[], hours:[]}, usage = usageModel;
 const root = {hourly:false, periodDays:7, historyWeight};
-const card = {dayWeight};
+const card = {dayWeight, get todayKey() { return todayKey(); }};
 for (const date of [[2026,2,8],[2026,10,1],[2026,10,7]]) {
     clock = new RealDate(...date, 12).getTime();
     for (let weekday=0; weekday<7; weekday++) {
