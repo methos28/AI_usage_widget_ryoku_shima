@@ -75,14 +75,6 @@ IrisSurface {
     height: column.implicitHeight + 2 * Math.round(6 * IrisStyle.density)
     radius: IrisStyle.radiusTile
 
-    Rectangle {
-        anchors.fill: parent
-        radius: root.radius
-        color: "transparent"
-        border.width: 1
-        border.color: IrisStyle.borderStrong
-    }
-
     // One background serves hover and selection. Independent row fills could
     // touch and merge when the selected row sat beside the hovered row.
     Rectangle {

@@ -1,14 +1,17 @@
 # Current project plan
 
-Updated after the December 12, 2026 audit repair.
+Updated after the December 17, 2026 Shima 3.0.0 theme pass.
 The previous long plan is preserved in
 `docs/history/PLAN-through-2026-11-18.md`; PROJECT_LOG.md remains append-only.
 
 ## Completed
 
 - The 29 December audit findings were addressed. The live widget matches the
-  32-file standalone bundle. Both test targets passed 256 cases. The runtime
-  mirror is published as `6ad0fd211`; the standalone repair is committed locally.
+  31-file standalone bundle, and both test targets passed 256 cases.
+- The Shima 3.0.0 theme pass adapted cards, pickers and surfaces to current
+  IrisStyle tokens; lint passed, and the standalone changes are published.
+- The Ryoku fork branch `ai-usage-dashboard` is synced to latest upstream
+  unstable-dev `1a396adc9`; the obsolete bundled-Shima mirror path is retired.
 - Self-contained OpenCode/Codex/Claude collection, quota handling, request
   deduplication, historical pricing and native session lifecycle work.
 - All November 17 audit fixes and PR #881 identity-promotion correction.

@@ -7,7 +7,7 @@ pragma ComponentBehavior: Bound
 //   [    Trend     ]
 //   [    Models    ]
 //
-// Every card is an IrisSurface on Shima tokens; the data is the shared usage
+// Every card is a quiet Shima fill group on Shima tokens; the data is the shared usage
 // cache (~/.cache/ai-usage/<tool>-usage.json) written by its bundled collectors.
 import QtQuick
 import QtQuick.Effects
@@ -27,6 +27,7 @@ Item {
 
     property string irisSlot: ""
     property var targetScreen
+    property real availableWidth: 0
 
     // -- config (written by Shima Settings; read null-guarded here) --
     readonly property string tool: CustomWidgets.getConfigValue("ai-usage", "tool", "opencode")
@@ -80,8 +81,8 @@ Item {
     readonly property int pageBody: Math.max(280,
         Math.max(360, Math.min(600, Number(Config.options?.iris?.bar?.pageWidth ?? 440)))
         - 2 * Math.round(20 * IrisStyle.density))
-    readonly property int cardWidth: Math.max(280, Math.min(root.pageBody,
-        Number(CustomWidgets.getConfigValue("ai-usage", "moduleWidth", 480))))
+    readonly property int cardWidth: Math.min(root.availableWidth > 0 ? root.availableWidth : root.pageBody,
+        Math.max(280, Number(CustomWidgets.getConfigValue("ai-usage", "moduleWidth", 480)) || 480))
     readonly property int topModels: Math.max(1, Math.min(3,
         Number(CustomWidgets.getConfigValue("ai-usage", "topModels", 3))))
 
@@ -105,7 +106,8 @@ Item {
 
     readonly property int pad: Math.round(10 * IrisStyle.density)
     readonly property int gap: Math.round(10 * IrisStyle.density)
-    readonly property int radius: IrisStyle.radiusTile
+    readonly property int radius: typeof IrisStyle.surfaceRadius === "function"
+        ? IrisStyle.surfaceRadius("cards", IrisStyle.radiusTile) : IrisStyle.radiusTile
     readonly property int step: Math.round(2 * IrisStyle.density)
 
     implicitWidth: root.cardWidth
@@ -373,65 +375,19 @@ Item {
         Item {
             id: agentBar
             width: parent.width
-            height: Math.round(28 * IrisStyle.density)
+            height: agentChip.implicitHeight
 
-            Rectangle {
+            IrisChip {
                 id: agentChip
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                width: agentChipRow.implicitWidth + Math.round(20 * IrisStyle.density)
-                height: Math.round(28 * IrisStyle.density)
-                radius: height / 2
-                color: agentMenu.open ? IrisStyle.fillHover : IrisStyle.fillQuiet
-                border.width: 1
-                border.color: agentChip.activeFocus ? IrisStyle.accent : ColorUtils.applyAlpha(IrisStyle.text, 0.10)
-                activeFocusOnTab: root.agentSwitchable
-                Accessible.role: Accessible.Button
-                Accessible.name: root.toolLabel
-                Accessible.onPressAction: agentChip.activate()
-                Keys.onReturnPressed: agentChip.activate()
-                Keys.onEnterPressed: agentChip.activate()
-                Keys.onSpacePressed: agentChip.activate()
-                function activate(): void {
+                label: root.toolLabel
+                glyph: root.agentSwitchable ? (agentMenu.open ? "expand_less" : "expand_more") : ""
+                selected: agentMenu.open
+                enabled: root.agentSwitchable
+                onClicked: {
                     if (agentMenu.open) agentMenu.open = false
                     else root.openAgentMenu()
-                }
-
-                Row {
-                    id: agentChipRow
-                    anchors.centerIn: parent
-                    spacing: Math.round(5 * IrisStyle.density)
-                    IrisText {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.toolLabel
-                        font.pixelSize: Math.round(12 * IrisStyle.density)
-                        font.weight: IrisStyle.weight(Font.DemiBold)
-                    }
-                    MaterialSymbol {
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: root.agentSwitchable
-                        text: "expand_more"
-                        iconSize: Math.round(16 * IrisStyle.density)
-                        color: IrisStyle.muted
-                        rotation: agentMenu.open ? 180 : 0
-                        Behavior on rotation {
-                            NumberAnimation {
-                                duration: IrisStyle.duration(140)
-                                easing.type: Easing.BezierSpline
-                            }
-                        }
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: root.agentSwitchable
-                    hoverEnabled: true
-                    cursorShape: root.agentSwitchable ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: {
-                        agentChip.forceActiveFocus(Qt.MouseFocusReason)
-                        agentChip.activate()
-                    }
                 }
             }
 

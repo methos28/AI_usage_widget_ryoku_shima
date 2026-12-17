@@ -29,14 +29,15 @@ files, documentation and commit messages remain plain prose.
 
 - `ai-usage/` is the canonical, self-contained application. Edit it first.
   `collector/` contains compatibility links, not independent implementations.
-- The optional Ryoku mirror is on `methos28/ryoku:ai-usage-dashboard`, under
-  `ryoku/shell/quickshell/inir/defaults/widgets/ai-usage/`. Locate the checkout
-  on the current PC; `RYOKU_TEST_SOURCE` may identify it. Keep deliberate
-  runtime parity while preserving documented manifest/source/CLI labels.
-- Keep standalone tests, reports and AI context here. The existing minimal
-  Ryoku submission includes widget runtime and focused guide/changelog changes;
-  do not add tests/CI, Rashin collectors, hooks or unrelated files to that port
-  unless the user explicitly changes scope.
+- The old optional Ryoku mirror path (`methos28/ryoku:ai-usage-dashboard` under
+  `ryoku/shell/quickshell/inir/defaults/widgets/ai-usage/`) is retired: latest
+  `Ryoku-dev/ryoku:unstable-dev` removed the bundled Shima tree because Shima
+  now ships from Ryostore. Use the standalone repository and the supported
+  user-installed widget path instead. `RYOKU_TEST_SOURCE` may still identify a
+  local checkout for parity checks.
+- Keep standalone tests, reports and AI context here. Do not add tests/CI,
+  Rashin collectors, hooks or unrelated files to Ryoku branches unless the user
+  explicitly changes scope.
 - On a Ryoku host, load `.agents/skills/ryoku/SKILL.md`, read that host's
   Rashin vault and use `ryoku owner` before desktop/config edits. Never edit
   shipped Quickshell files. Deploy through `install.sh` to the supported user

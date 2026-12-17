@@ -3,14 +3,16 @@
 This repository is the standalone source of truth for the AI Usage Shima
 module. Start from the repository root, regardless of the PC or username.
 
-## Latest checkpoint: December 12, 2026
+## Latest checkpoint: December 17, 2026
 
-The December repair addresses all 29 audit findings. The 32-file standalone
-bundle was installed and all three live collectors refreshed. Standalone and
-Ryoku-targeted test runs passed 256 cases each. The runtime mirror was published
-on `methos28/ryoku:ai-usage-dashboard` at `6ad0fd211`. The standalone repair
-commit is local; its GitHub `main` still has the November continuity checkpoint.
-See `PROJECT_LOG.md` for the evidence.
+The December repair addresses all 29 audit findings, and the Shima 3.0.0 theme
+adaptation changed cards, pickers and menu surfaces to current Shima tokens.
+The 31-file standalone bundle was installed and inspected live; `bash
+test/lint.sh` passes. Standalone `main` publishes both changes. The Ryoku fork
+branch `ai-usage-dashboard` is synced to latest upstream unstable-dev
+`1a396adc9`. That upstream removed the bundled Shima tree, so the old mirror
+path is retired and must not be re-added to a synced branch. See `PROJECT_LOG.md`
+for the evidence.
 
 ## Read first
 
@@ -44,9 +46,9 @@ The November hosted checkpoint includes approved work through source revision
   reduced motion, hidden-state stopping and smooth mid-animation retargeting.
 - All six agent switch directions are guarded: matching snapshot ownership,
   neutral loading, old read generations and newer queued cache versions.
-- The optional Ryoku feature branch is `ai-usage-dashboard`. The latest
-  verified publication is `6ad0fd211`, based on upstream `b508a1e4d`.
-  Fetch fresh refs before future synchronization.
+- The Ryoku fork branch `ai-usage-dashboard` is synced to upstream unstable-dev
+  `1a396adc9`. The old bundled-Shima mirror path is retired; fetch fresh refs
+  before future synchronization.
 - PRs #779 and #881 are merged. No new motion PR was created by the agent.
   The local title/body drafts describe the motion and switch-handoff delta.
 

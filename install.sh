@@ -15,7 +15,7 @@ required=(
     components/AgentAvailability.qml components/AiUsageActivityCard.qml
     components/AiUsageAnimatedValue.qml components/AiUsageEmptyCard.qml
     components/AiUsageFoldHeader.qml components/AiUsageGlassCard.qml
-    components/AiUsageGlassPane.qml components/AiUsageLimitsCard.qml
+    components/AiUsageLimitsCard.qml
     components/AiUsageMenu.qml components/AiUsageModelRow.qml
     components/AiUsageModelsCard.qml components/AiUsageNowCard.qml
     components/AiUsageSpendBody.qml components/AiUsageSpendCard.qml
